@@ -8,7 +8,7 @@ const page = await context.newPage();
 const errors=[]; page.on('pageerror', e=>errors.push(e.message));
 await mkdir('work/screenshots',{recursive:true});
 try {
-  await page.goto('http://localhost:1420');
+  await page.goto((process.env.CALENDAR_QA_URL || 'http://localhost:1420'));
   await page.getByRole('button',{name:'新建日签',exact:true}).waitFor();
   const today=await page.evaluate(()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;});
   const tomorrow=await page.evaluate(()=>{const d=new Date();d.setDate(d.getDate()+1);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;});

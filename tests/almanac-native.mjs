@@ -1,0 +1,41 @@
+import {chromium} from 'playwright';
+import {spawn} from 'node:child_process';
+import {resolve,join} from 'node:path';
+import {mkdtemp,mkdir,writeFile,readdir,access} from 'node:fs/promises';
+import net from 'node:net';
+import assert from 'node:assert/strict';
+const [binary,qaRoot]=process.argv.slice(2);if(!binary||!qaRoot)throw Error('Provide exact upgraded EXE and isolated QA workspace.');
+const base=await mkdtemp(join(resolve(qaRoot),'fixture-'));
+await writeFile(join(base,'isolated-fixture.marker'),'synthetic test profile only');await mkdir(join(base,'tmp'));await mkdir(join(base,'webview'));
+const hand=net.createServer();await new Promise(r=>hand.listen(0,'127.0.0.1',r));const port=hand.address().port;await new Promise(r=>hand.close(r));
+const proc=spawn(resolve(binary),[],{cwd:base,windowsHide:true,stdio:'ignore',env:{...process.env,RIQIAN_ISOLATED_QA:base,WEBVIEW2_USER_DATA_FOLDER:join(base,'webview'),TEMP:join(base,'tmp'),TMP:join(base,'tmp'),WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-address=127.0.0.1 --remote-debugging-port='+port}});
+let browser;try{
+ let ok=false;for(let n=0;n<100;n++){if(proc.exitCode!==null)throw Error('Fixture app exit '+proc.exitCode);try{if((await fetch('http://127.0.0.1:'+port+'/json/version')).ok){ok=true;break;}}catch{}await new Promise(r=>setTimeout(r,300));}
+ assert.ok(ok,'CDP fixture startup');for(let i=0;i<100;i++){try{await access(join(base,'Documents','日签'));break;}catch{await new Promise(r=>setTimeout(r,150));}}await access(join(base,'Documents','日签'));
+ browser=await chromium.connectOverCDP('http://127.0.0.1:'+port);
+ const ctx=browser.contexts()[0];let p=ctx.pages()[0]??await ctx.waitForEvent('page');
+ await p.waitForURL(u=>u.hostname==='tauri.localhost',{timeout:20000});await p.getByRole('button',{name:'新建日签',exact:true}).waitFor({state:'attached'});
+ assert.equal(await p.locator('.ledger-rail').count(),1);assert.equal(await p.getByText('浏览器预览',{exact:true}).count(),0);
+ const invoke=(cmd,args={})=>p.evaluate(([cmd,args])=>window.__TAURI_INTERNALS__.invoke(cmd,args),[cmd,args]);
+ const mons=await invoke('get_monitors');assert.ok(mons.length>0);
+ const st=await invoke('get_settings');assert.equal(st.autostart,false);
+ const id=await invoke('save_note',{input:{id:null,date:'2099-12-01',endDate:'2099-12-03',title:'Synthetic binding sample',time:'10:00',content:'Fixture',category:'学习',priority:2}});
+ assert.ok((await invoke('list_notes',{start:'2099-12-02',end:'2099-12-02'})).some(n=>n.id===id));
+ await invoke('complete_note',{id,completed:true});await invoke('save_note',{input:{id,date:'2099-12-01',endDate:null,title:'Synthetic edit',time:'10:00',content:'',category:'学习',priority:1}});
+ assert.ok((await invoke('list_notes',{start:'2099-12-01',end:'2099-12-01'})).some(n=>n.id===id && n.completed && n.title==='Synthetic edit'));
+ const backup=await invoke('backup_data');assert.ok(resolve(backup).startsWith(resolve(base)+'\\'));await access(backup);
+ await invoke('delete_note',{id});assert.equal((await invoke('list_notes',{start:'2099-12-01',end:'2099-12-01'})).length,0);
+ const btn=n=>p.getByRole('button',{name:n,exact:true});
+ await btn('设置').dispatchEvent('click');await btn('显示器').dispatchEvent('click');await p.locator('.monitor-list > div').first().waitFor({state:'attached'});
+ await btn('数据').dispatchEvent('click');await btn('备份数据库').dispatchEvent('click');await p.getByRole('status').waitFor({state:'attached'});
+ await btn('保存设置').dispatchEvent('click');await p.getByRole('dialog').waitFor({state:'detached'});
+ await btn('新建日签').dispatchEvent('click');
+ const title=p.getByPlaceholder('有什么值得记住？');
+ await title.fill('Synthetic native button test');await btn('保存日签').dispatchEvent('click');await p.getByRole('dialog').waitFor({state:'detached'});
+ await btn('编辑 Synthetic native button test').dispatchEvent('click');await title.fill('Synthetic edited');await btn('保存日签').dispatchEvent('click');await p.getByRole('dialog').waitFor({state:'detached'});
+ await btn('完成 Synthetic edited').dispatchEvent('click');await btn('取消完成 Synthetic edited').waitFor({state:'attached'});
+ await btn('删除 Synthetic edited').dispatchEvent('click');await btn('确认删除').dispatchEvent('click');await p.getByRole('dialog').waitFor({state:'detached'});
+ assert.equal(await p.locator('.note-body').filter({hasText:'Synthetic edited'}).count(),0);
+ const result={status:'PASS',tests:['actual production EXE and embedded redesigned WebView','native UI: settings save, monitor list, backup, add/edit/complete/delete via controls','native monitor discovery','isolated SQLite create, query across range, complete, edit, backup and delete','isolated test fixture; autostart plugin disabled','tray setup complete (menu handlers not independently clicked)'],fixtureFolderEntries:await readdir(join(base,'Documents','日签'))};
+ console.log(JSON.stringify(result,null,2));
+}finally{if(browser)await browser.close();if(proc.exitCode===null)proc.kill();}

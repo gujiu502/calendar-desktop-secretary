@@ -41,14 +41,21 @@ fn get_settings(app: AppHandle, db: State<Database>) -> Result<Settings> {
     let mut settings = db.get_preference::<Settings>("settings")?;
     settings.effect = "none".into();
     settings.opacity = settings.opacity.clamp(0.35, 0.85);
-    settings.autostart = app.autolaunch().is_enabled().map_err(|e| e.to_string())?;
+    if std::env::var_os("RIQIAN_ISOLATED_QA").is_none() {
+        settings.autostart = app.autolaunch().is_enabled().map_err(|e| e.to_string())?;
+    }
     Ok(settings)
 }
 #[tauri::command]
 fn save_settings(app: AppHandle, db: State<Database>, settings: Settings) -> Result<()> {
     settings.validate()?;
     let old = db.get_preference::<Settings>("settings")?;
-    let was_enabled = app.autolaunch().is_enabled().map_err(|e| e.to_string())?;
+    let isolated = std::env::var_os("RIQIAN_ISOLATED_QA").is_some();
+    let was_enabled = if isolated {
+        settings.autostart
+    } else {
+        app.autolaunch().is_enabled().map_err(|e| e.to_string())?
+    };
     if was_enabled != settings.autostart {
         if settings.autostart {
             app.autolaunch().enable()
@@ -58,11 +65,13 @@ fn save_settings(app: AppHandle, db: State<Database>, settings: Settings) -> Res
         .map_err(|e| e.to_string())?;
     }
     if let Err(e) = db.put_preference("settings", &settings) {
-        let _ = if was_enabled {
-            app.autolaunch().enable()
-        } else {
-            app.autolaunch().disable()
-        };
+        if !isolated && was_enabled != settings.autostart {
+            let _ = if was_enabled {
+                app.autolaunch().enable()
+            } else {
+                app.autolaunch().disable()
+            };
+        }
         return Err(e);
     }
     if old.preferred_display != settings.preferred_display
@@ -81,7 +90,7 @@ fn get_monitors() -> Result<Vec<monitor::Monitor>> {
 }
 #[tauri::command]
 fn window_ready(app: AppHandle, db: State<Database>) -> Result<()> {
-    if db.get_preference::<Settings>("settings")?.show_on_start {
+    if std::env::var_os("RIQIAN_ISOLATED_QA").is_none() && db.get_preference::<Settings>("settings")?.show_on_start {
         desktop::show(&app)?;
     }
     Ok(())
@@ -151,15 +160,30 @@ async fn import_data(app: AppHandle) -> Result<Option<usize>> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            let _ = desktop::show(app);
-        }))
-        .plugin(tauri_plugin_autostart::Builder::new().build())
+    let isolated = std::env::var_os("RIQIAN_ISOLATED_QA").map(std::path::PathBuf::from);
+    let builder = tauri::Builder::default();
+    let builder = if isolated.is_some() {
+        builder
+    } else {
+        builder
+            .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+                let _ = desktop::show(app);
+            }))
+            .plugin(tauri_plugin_autostart::Builder::new().build())
+    };
+    builder
         .plugin(tauri_plugin_dialog::init())
-        .setup(|app| {
-            let documents = app.path().document_dir()?;
-            let legacy_folder = app.path().app_data_dir()?;
+        .setup(move |app| {
+            let (documents, legacy_folder) = match isolated.as_ref() {
+                Some(base) => {
+                    // Fail closed: fixtures must be explicitly initialized by the test harness.
+                    if !base.is_absolute() || !base.join("isolated-fixture.marker").is_file() {
+                        return Err(std::io::Error::other("Missing isolated fixture marker").into());
+                    }
+                    (base.join("Documents"), base.join("legacy-not-used"))
+                }
+                None => (app.path().document_dir()?, app.path().app_data_dir()?),
+            };
             app.manage(
                 Database::open_documents(documents, &legacy_folder)
                     .map_err(std::io::Error::other)?,

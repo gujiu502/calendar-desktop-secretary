@@ -1,0 +1,17 @@
+{
+  "status": "PASS",
+  "tests": [
+    "actual production EXE and embedded redesigned WebView",
+    "native UI: settings save, monitor list, backup, add/edit/complete/delete via controls",
+    "native monitor discovery",
+    "isolated SQLite create, query across range, complete, edit, backup and delete",
+    "isolated test fixture; autostart plugin disabled",
+    "tray setup complete (menu handlers not independently clicked)"
+  ],
+  "fixtureFolderEntries": [
+    "backup",
+    "database.sqlite",
+    "database.sqlite-shm",
+    "database.sqlite-wal"
+  ]
+}

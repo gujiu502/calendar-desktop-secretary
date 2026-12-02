@@ -30,7 +30,7 @@ export default function CalendarViews(p: Props) {
       {Array.from({ length: 24 }, (_, h) => <div className="hour-row" key={h}><span>{String(h).padStart(2, '0')}:00</span><div>{notes.filter(n => n.date === dateKey(p.anchor) && n.time && Number(n.time.slice(0, 2)) === h).map(n => <button key={n.id} className={`timeline-note ${categoryClass[n.category]} ${n.completed ? 'completed' : ''}`} onClick={() => p.edit(n)}><b>{n.time}</b> {n.title}</button>)}<button className="timeline-add" aria-label={`添加 ${h}:00 日签`} onClick={() => p.select(dateKey(p.anchor), true, `${String(h).padStart(2,'0')}:00`)}><Plus size={14} /></button></div></div>)}
     </div>;
   }
-  return <div className="month-view" aria-label="月视图"><div className="weekdays">{weekdays(p.weekStart).map((day, i) => <span className={i > 4 ? 'weekend' : ''} key={day}>{day}</span>)}</div><div className="month-grid">
+  return <div className="month-view" aria-label="月视图"><div className="weekdays">{weekdays(p.weekStart).map((day, i) => <span className={(p.weekStart ? i > 4 : i === 0 || i === 6) ? 'weekend' : ''} key={day}>{day}</span>)}</div><div className="month-grid">
     {monthDays(p.anchor, p.weekStart).map(day => {
       const key = dateKey(day), notes = p.grouped.get(key) ?? [];
       return <button aria-label={key} title={notes.map(n => n.title).join("\n") || undefined} aria-description={notes.map(n => n.title).join("；") || undefined} disabled={day.getFullYear() < 1900 || day.getFullYear() > 9999} aria-pressed={key === p.selected} onClick={() => p.select(key, true)} key={key} className={`calendar-cell ${!isSameMonth(day, p.anchor) ? 'outside' : ''} ${key === p.today ? 'today' : ''} ${key === p.selected ? 'selected' : ''} ${dateTint(notes)}`}>

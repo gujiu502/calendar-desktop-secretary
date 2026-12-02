@@ -1,6 +1,6 @@
 use crate::database::{DailyNote, Result};
 use tauri::{
-    menu::{Menu, MenuItem},
+    menu::{IconMenuItem, Menu, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     AppHandle, Emitter, Manager,
 };
@@ -12,12 +12,68 @@ pub fn show(app: &AppHandle) -> Result<()> {
     window.set_focus().map_err(|e| e.to_string())
 }
 pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "打开", true, None::<&str>)?;
-    let add = MenuItem::with_id(app, "add", "快速添加日签", true, None::<&str>)?;
-    let today = MenuItem::with_id(app, "today", "今天", true, None::<&str>)?;
-    let settings = MenuItem::with_id(app, "settings", "设置", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &add, &today, &settings, &quit])?;
+    let open = IconMenuItem::with_id(
+        app,
+        "open",
+        "打开",
+        true,
+        Some(tauri::image::Image::new(
+            include_bytes!("../icons/tray/open.rgba"),
+            16,
+            16,
+        )),
+        None::<&str>,
+    )?;
+    let add = IconMenuItem::with_id(
+        app,
+        "add",
+        "快速添加日签",
+        true,
+        Some(tauri::image::Image::new(
+            include_bytes!("../icons/tray/add.rgba"),
+            16,
+            16,
+        )),
+        None::<&str>,
+    )?;
+    let today = IconMenuItem::with_id(
+        app,
+        "today",
+        "今天",
+        true,
+        Some(tauri::image::Image::new(
+            include_bytes!("../icons/tray/today.rgba"),
+            16,
+            16,
+        )),
+        None::<&str>,
+    )?;
+    let settings = IconMenuItem::with_id(
+        app,
+        "settings",
+        "设置",
+        true,
+        Some(tauri::image::Image::new(
+            include_bytes!("../icons/tray/settings.rgba"),
+            16,
+            16,
+        )),
+        None::<&str>,
+    )?;
+    let quit = IconMenuItem::with_id(
+        app,
+        "quit",
+        "退出",
+        true,
+        Some(tauri::image::Image::new(
+            include_bytes!("../icons/tray/quit.rgba"),
+            16,
+            16,
+        )),
+        None::<&str>,
+    )?;
+    let divider = PredefinedMenuItem::separator(app)?;
+    let menu = Menu::with_items(app, &[&open, &add, &today, &settings, &divider, &quit])?;
     let mut tray = TrayIconBuilder::with_id("calendar")
         .tooltip("日签 · Calendar Desktop Secretary")
         .menu(&menu)
